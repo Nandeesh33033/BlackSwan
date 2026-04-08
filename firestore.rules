@@ -52,16 +52,6 @@
 //   - affected_stocks: list (required, strings)
 //   - timestamp: string (required, ISO 8601)
 //
-// Collection: video_insights
-// Document ID: auto-generated
-// Fields:
-//   - eventId: string (required)
-//   - script: string (required)
-//   - key_visuals: list (required, strings)
-//   - summary: string (required)
-//   - duration_seconds: number (required)
-//   - timestamp: string (required, ISO 8601)
-//
 // Collection: users
 // Document ID: uid
 // Fields:
@@ -162,7 +152,7 @@ service cloud.firestore {
 
     function isValidPortfolioItem(data) {
       return hasRequiredFields(['symbol', 'addedAt']) &&
-             data.symbol is string && data.symbol.size() > 0 && data.symbol.size() < 10 &&
+             data.symbol is string && data.symbol.size() > 0 && data.symbol.size() < 100 &&
              isValidDateString(data.addedAt);
     }
 
@@ -170,16 +160,6 @@ service cloud.firestore {
       return hasRequiredFields(['sentiment', 'score', 'timestamp']) &&
              data.sentiment in ['Bullish', 'Bearish', 'Neutral'] &&
              data.score is number &&
-             isValidDateString(data.timestamp);
-    }
-
-    function isValidVideoInsight(data) {
-      return hasRequiredFields(['script', 'summary', 'duration_seconds', 'timestamp', 'key_visuals', 'eventId']) &&
-             data.script is string &&
-             data.summary is string &&
-             data.duration_seconds is number &&
-             data.key_visuals is list &&
-             data.eventId is string &&
              isValidDateString(data.timestamp);
     }
 
@@ -223,24 +203,13 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    match /video_insights/{vidId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAdmin() && isValidVideoInsight(request.resource.data);
-      allow delete: if isAdmin();
-    }
-
     match /users/{userId} {
       allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
-      allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
-                    ((isOwner(userId) && request.resource.data.role == 'user') || isAdmin());
-      allow update: if isAuthenticated() && isValidUser(request.resource.data) && 
-                    ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
+      allow create, update: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data);
       allow delete: if isAdmin();
 
       match /portfolio/{itemId} {
-        allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
-        allow create, update: if isAuthenticated() && isOwner(userId) && isValidPortfolioItem(request.resource.data);
-        allow delete: if isAuthenticated() && isOwner(userId);
+        allow read, write: if isOwner(userId);
       }
     }
 

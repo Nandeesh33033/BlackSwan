@@ -19,8 +19,7 @@ import {
 } from 'firebase/firestore';
 import { 
   analyzeNews, NewsArticle, AnalysisResult, 
-  getStockIntelligence, StockIntelligence, aggregateMarketSentiment, MarketSentiment as SentimentData,
-  generateVideoInsight, VideoInsight
+  getStockIntelligence, StockIntelligence, aggregateMarketSentiment, MarketSentiment as SentimentData
 } from './services/geminiService';
 import axios from 'axios';
 
@@ -33,12 +32,6 @@ interface AlertData extends AnalysisResult {
   alert_type: "ALERT" | "WARNING" | "IGNORE";
 }
 
-interface VideoInsightData extends VideoInsight {
-  id: string;
-  eventId: string;
-  timestamp: string;
-}
-
 interface PortfolioItem {
   id: string;
   symbol: string;
@@ -46,7 +39,7 @@ interface PortfolioItem {
   analysis?: StockIntelligence;
 }
 
-type Page = 'dashboard' | 'portfolio' | 'sentiment' | 'alerts' | 'insights';
+type Page = 'dashboard' | 'portfolio' | 'sentiment' | 'alerts';
 
 // --- Components ---
 
@@ -80,7 +73,6 @@ const Navbar = ({
                 { id: 'portfolio', label: 'Portfolio', icon: Briefcase },
                 { id: 'alerts', label: 'Alerts', icon: Bell },
                 { id: 'sentiment', label: 'Sentiment', icon: Activity },
-                { id: 'insights', label: 'Video Insights', icon: Newspaper },
               ].map((item) => (
                 <button
                   key={item.id}
@@ -222,49 +214,6 @@ const AlertCard: React.FC<{ alert: AlertData }> = ({ alert }) => {
   );
 };
 
-const VideoInsightCard: React.FC<{ insight: VideoInsightData }> = ({ insight }) => (
-  <motion.div 
-    initial={{ opacity: 0, scale: 0.95 }}
-    animate={{ opacity: 1, scale: 1 }}
-    className="bg-[#111] border border-gray-800 rounded-2xl overflow-hidden group hover:border-blue-500/30 transition-all"
-  >
-    <div className="aspect-video bg-gray-900 relative flex items-center justify-center overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent z-10" />
-      <div className="z-20 text-center p-6">
-        <div className="w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform cursor-pointer shadow-lg shadow-blue-600/20">
-          <Zap className="w-6 h-6 text-white fill-white" />
-        </div>
-        <p className="text-xs font-bold text-blue-400 uppercase tracking-widest mb-2">AI Video Insight</p>
-        <h4 className="text-lg font-bold text-white line-clamp-2">{insight.summary}</h4>
-      </div>
-      {/* Mock visuals representation */}
-      <div className="absolute top-4 right-4 z-20">
-        <span className="px-2 py-1 bg-black/60 backdrop-blur-md rounded text-[10px] font-mono text-gray-300 border border-white/10">
-          {insight.duration_seconds}s
-        </span>
-      </div>
-    </div>
-    <div className="p-4 space-y-4">
-      <div>
-        <p className="text-[10px] text-gray-500 uppercase font-bold mb-2">Key Visuals</p>
-        <div className="flex flex-wrap gap-2">
-          {insight.key_visuals.map((v, i) => (
-            <span key={i} className="px-2 py-1 bg-white/5 text-gray-400 rounded text-[10px] border border-white/5">
-              {v}
-            </span>
-          ))}
-        </div>
-      </div>
-      <div className="pt-4 border-t border-gray-800">
-        <p className="text-[10px] text-gray-500 uppercase font-bold mb-2">AI Script Preview</p>
-        <p className="text-xs text-gray-400 line-clamp-3 italic leading-relaxed">
-          "{insight.script}"
-        </p>
-      </div>
-    </div>
-  </motion.div>
-);
-
 const MarketOverview = () => {
   const data = [
     { time: '09:00', value: 4200 },
@@ -362,7 +311,6 @@ export default function App() {
 function AppContent({ onError }: { onError: (err: any) => void }) {
   const [user, setUser] = useState<User | null>(null);
   const [alerts, setAlerts] = useState<AlertData[]>([]);
-  const [videoInsights, setVideoInsights] = useState<VideoInsightData[]>([]);
   const [portfolio, setPortfolio] = useState<PortfolioItem[]>([]);
   const [sentiment, setSentiment] = useState<SentimentData | null>(null);
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
@@ -374,8 +322,19 @@ function AppContent({ onError }: { onError: (err: any) => void }) {
   const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
+    const unsubscribe = onAuthStateChanged(auth, async (u) => {
       setUser(u);
+      if (u) {
+        // Ensure user document exists
+        try {
+          await setDoc(doc(db, "users", u.uid), {
+            email: u.email,
+            role: u.email === 'nandeesh.as.2005@gmail.com' ? 'admin' : 'user'
+          }, { merge: true });
+        } catch (error) {
+          console.error("Failed to sync user profile", error);
+        }
+      }
     });
     return () => unsubscribe();
   }, []);
@@ -389,13 +348,6 @@ function AppContent({ onError }: { onError: (err: any) => void }) {
       const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AlertData));
       setAlerts(data);
     }, (error) => handleFirestoreError(error, OperationType.LIST, "alerts"));
-
-    // Video Insights listener
-    const videoQ = query(collection(db, "video_insights"), orderBy("timestamp", "desc"), limit(10));
-    const unsubVideo = onSnapshot(videoQ, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as VideoInsightData));
-      setVideoInsights(data);
-    }, (error) => handleFirestoreError(error, OperationType.LIST, "video_insights"));
 
     // Portfolio listener
     const portfolioQ = query(collection(db, `users/${user.uid}/portfolio`), orderBy("addedAt", "desc"));
@@ -414,7 +366,6 @@ function AppContent({ onError }: { onError: (err: any) => void }) {
 
     return () => {
       unsubAlerts();
-      unsubVideo();
       unsubPortfolio();
       unsubSentiment();
     };
@@ -460,16 +411,6 @@ function AppContent({ onError }: { onError: (err: any) => void }) {
         };
         
         const alertDoc = await addDoc(collection(db, "alerts"), alertData);
-
-        // Generate Video Insight for high impact events
-        if (analysis.event.severity >= 7) {
-          const videoInsight = await generateVideoInsight(analysis);
-          await addDoc(collection(db, "video_insights"), {
-            ...videoInsight,
-            eventId: alertDoc.id,
-            timestamp: new Date().toISOString()
-          });
-        }
       }
     } catch (error) {
       console.error("Single article processing failed", error);
@@ -539,17 +480,28 @@ function AppContent({ onError }: { onError: (err: any) => void }) {
     }
   };
 
-  const addToPortfolio = async (symbol: string) => {
+  const [isAdding, setIsAdding] = useState(false);
+  const [addSuccess, setAddSuccess] = useState(false);
+
+  const addToPortfolio = async (analysis: StockIntelligence) => {
     if (!user) return;
+    setIsAdding(true);
     try {
-      await setDoc(doc(db, `users/${user.uid}/portfolio`, symbol), {
-        symbol,
-        addedAt: new Date().toISOString()
+      await setDoc(doc(db, `users/${user.uid}/portfolio`, analysis.stock), {
+        symbol: analysis.stock,
+        addedAt: new Date().toISOString(),
+        analysis: analysis
       });
-      setSearchResult(null);
-      setSearchQuery("");
+      setAddSuccess(true);
+      setTimeout(() => {
+        setSearchResult(null);
+        setSearchQuery("");
+        setAddSuccess(false);
+      }, 1500);
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, "portfolio");
+      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/portfolio/${analysis.stock}`);
+    } finally {
+      setIsAdding(false);
     }
   };
 
@@ -558,7 +510,7 @@ function AppContent({ onError }: { onError: (err: any) => void }) {
     try {
       await deleteDoc(doc(db, `users/${user.uid}/portfolio`, id));
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, "portfolio");
+      handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/portfolio/${id}`);
     }
   };
 
@@ -812,10 +764,25 @@ function AppContent({ onError }: { onError: (err: any) => void }) {
                     </div>
 
                     <button 
-                      onClick={() => addToPortfolio(searchResult.stock)}
-                      className="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold hover:bg-blue-700 transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20"
+                      onClick={() => addToPortfolio(searchResult)}
+                      disabled={isAdding || addSuccess}
+                      className={`w-full py-4 rounded-2xl font-bold transition-all flex items-center justify-center gap-2 shadow-lg ${
+                        addSuccess 
+                          ? 'bg-green-500 text-white shadow-green-500/20' 
+                          : 'bg-blue-600 text-white hover:bg-blue-700 shadow-blue-600/20'
+                      }`}
                     >
-                      <Plus className="w-5 h-5" /> Add to Portfolio
+                      {addSuccess ? (
+                        <>
+                          <ShieldCheck className="w-5 h-5" /> Added to Portfolio
+                        </>
+                      ) : isAdding ? (
+                        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      ) : (
+                        <>
+                          <Plus className="w-5 h-5" /> Add to Portfolio
+                        </>
+                      )}
                     </button>
                   </motion.div>
                 </motion.div>
@@ -883,32 +850,6 @@ function AppContent({ onError }: { onError: (err: any) => void }) {
                   <div className="space-y-6">
                     <div className="flex justify-between items-end">
                       <div>
-                        <h2 className="text-2xl font-bold text-white">Latest Video Insights</h2>
-                        <p className="text-sm text-gray-400">AI-generated deep dives into major market events</p>
-                      </div>
-                      <button 
-                        onClick={() => setCurrentPage('insights')}
-                        className="text-sm text-blue-400 font-bold hover:underline"
-                      >
-                        View All
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                      {videoInsights.slice(0, 3).map(insight => (
-                        <VideoInsightCard key={insight.id} insight={insight} />
-                      ))}
-                      {videoInsights.length === 0 && (
-                        <div className="col-span-full py-12 text-center bg-white/5 border border-dashed border-gray-800 rounded-2xl">
-                          <Newspaper className="w-12 h-12 text-gray-700 mx-auto mb-4" />
-                          <p className="text-gray-500">No video insights generated yet. High severity events trigger AI video production.</p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="space-y-6">
-                    <div className="flex justify-between items-end">
-                      <div>
                         <h2 className="text-2xl font-bold text-white">Critical Alerts</h2>
                         <p className="text-sm text-gray-400">Real-time verified market intelligence</p>
                       </div>
@@ -925,35 +866,6 @@ function AppContent({ onError }: { onError: (err: any) => void }) {
                       ))}
                     </div>
                   </div>
-                </motion.div>
-              )}
-
-              {currentPage === 'insights' && (
-                <motion.div 
-                  key="insights"
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 20 }}
-                  className="space-y-8"
-                >
-                  <div>
-                    <h2 className="text-3xl font-black text-white mb-2">Video Insights</h2>
-                    <p className="text-gray-400">AI-generated visual analysis of high-impact market events.</p>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                    {videoInsights.map(insight => (
-                      <VideoInsightCard key={insight.id} insight={insight} />
-                    ))}
-                  </div>
-                  {videoInsights.length === 0 && (
-                    <div className="py-20 text-center">
-                      <Newspaper className="w-16 h-16 text-gray-800 mx-auto mb-6" />
-                      <h3 className="text-xl font-bold text-white mb-2">No Insights Yet</h3>
-                      <p className="text-gray-500 max-w-md mx-auto">
-                        The AI engine generates video insights automatically when high-severity events are detected.
-                      </p>
-                    </div>
-                  )}
                 </motion.div>
               )}
 
@@ -975,34 +887,61 @@ function AppContent({ onError }: { onError: (err: any) => void }) {
                   {portfolio.length > 0 ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                       {portfolio.map(item => (
-                        <div key={item.id} className="bg-[#111] border border-gray-800 rounded-2xl p-6 relative group">
+                        <div key={item.id} className="bg-[#111] border border-gray-800 rounded-2xl p-6 relative group hover:border-blue-500/30 transition-all">
                           <button 
                             onClick={() => removeFromPortfolio(item.id)}
                             className="absolute top-4 right-4 p-2 text-gray-600 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
                           >
                             <Trash2 className="w-5 h-5" />
                           </button>
-                          <div className="flex items-center gap-4 mb-6">
-                            <div className="bg-blue-600/10 p-3 rounded-xl">
-                              <PieChart className="text-blue-500 w-6 h-6" />
+                          <div className="flex items-center justify-between mb-6">
+                            <div className="flex items-center gap-4">
+                              <div className="bg-blue-600/10 p-3 rounded-xl">
+                                <PieChart className="text-blue-500 w-6 h-6" />
+                              </div>
+                              <div>
+                                <h3 className="text-xl font-black text-white">${item.symbol}</h3>
+                                <p className="text-[10px] text-gray-500 uppercase font-bold">Active Asset</p>
+                              </div>
                             </div>
-                            <div>
-                              <h3 className="text-xl font-black text-white">${item.symbol}</h3>
-                              <p className="text-[10px] text-gray-500 uppercase font-bold">Active Asset</p>
-                            </div>
+                            {item.analysis && (
+                              <div className="text-right">
+                                <p className="text-lg font-black text-white">${item.analysis.live_price}</p>
+                                <p className={`text-[10px] font-bold ${item.analysis.trend === 'Rising' ? 'text-green-400' : 'text-red-400'}`}>
+                                  {item.analysis.trend.toUpperCase()}
+                                </p>
+                              </div>
+                            )}
                           </div>
+                          
                           <div className="space-y-4">
-                            <div className="flex justify-between text-xs">
+                            {item.analysis && (
+                              <div className="grid grid-cols-2 gap-2">
+                                <div className="bg-white/5 rounded-lg p-2 border border-white/5">
+                                  <p className="text-[8px] text-gray-500 uppercase font-bold">Risk</p>
+                                  <p className={`text-xs font-bold ${item.analysis.risk_level === 'High' ? 'text-red-400' : 'text-green-400'}`}>
+                                    {item.analysis.risk_level}
+                                  </p>
+                                </div>
+                                <div className="bg-white/5 rounded-lg p-2 border border-white/5">
+                                  <p className="text-[8px] text-gray-500 uppercase font-bold">Confidence</p>
+                                  <p className="text-xs font-bold text-white">{item.analysis.confidence}%</p>
+                                </div>
+                              </div>
+                            )}
+                            
+                            <div className="flex justify-between text-[10px]">
                               <span className="text-gray-500">Added On</span>
                               <span className="text-gray-300">{new Date(item.addedAt).toLocaleDateString()}</span>
                             </div>
+                            
                             <div className="pt-4 border-t border-gray-800">
                               <button 
                                 onClick={() => {
                                   setSearchQuery(item.symbol);
                                   handleSearch({ preventDefault: () => {} } as any);
                                 }}
-                                className="w-full py-2 bg-gray-800/50 rounded-xl text-xs font-bold hover:bg-gray-800 transition-all"
+                                className="w-full py-2 bg-blue-600/10 text-blue-400 rounded-xl text-[10px] font-bold hover:bg-blue-600 hover:text-white transition-all"
                               >
                                 Run Deep Analysis
                               </button>

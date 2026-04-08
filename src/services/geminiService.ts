@@ -36,14 +36,6 @@ export interface ImpactPrediction {
   };
 }
 
-export interface VideoInsight {
-  event_id: string;
-  script: string;
-  key_visuals: string[];
-  summary: string;
-  duration_seconds: number;
-}
-
 export interface AnalysisResult {
   event: MarketEvent;
   credibility: CredibilityReport;
@@ -51,44 +43,6 @@ export interface AnalysisResult {
   affected_stocks: string[];
   sector_sensitivity: number;
   supply_chain_impact: string;
-}
-
-export async function generateVideoInsight(analysis: AnalysisResult): Promise<VideoInsight> {
-  const prompt = `
-    Generate a short video insight script (30-60 seconds) for the following market event.
-    
-    Event: ${analysis.event.event_type}
-    Severity: ${analysis.event.severity}
-    Impact: ${analysis.impact.direction} (${analysis.impact.impact_range})
-    Reasoning: ${analysis.impact.causal_chain}
-    
-    Provide:
-    1. A concise script for an AI presenter.
-    2. A list of key visuals to display.
-    3. A 1-sentence summary.
-    4. Estimated duration in seconds.
-  `;
-
-  const response = await ai.models.generateContent({
-    model: "gemini-3-flash-preview",
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          event_id: { type: Type.STRING },
-          script: { type: Type.STRING },
-          key_visuals: { type: Type.ARRAY, items: { type: Type.STRING } },
-          summary: { type: Type.STRING },
-          duration_seconds: { type: Type.NUMBER }
-        },
-        required: ["script", "key_visuals", "summary", "duration_seconds"]
-      }
-    }
-  });
-
-  return JSON.parse(response.text);
 }
 
 export interface StockAnalysis {
