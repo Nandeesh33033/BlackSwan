@@ -4,7 +4,7 @@ import {
   Globe, BarChart3, Bell, ShieldCheck, Zap, ArrowRight,
   Search, RefreshCw, Info, LayoutDashboard, Newspaper,
   Briefcase, PieChart, Activity, Plus, Trash2, X,
-  ArrowUpRight, ArrowDownRight, Loader2
+  ArrowUpRight, ArrowDownRight, Loader2, MessageSquare, Send, User as UserIcon
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -19,7 +19,8 @@ import {
 } from 'firebase/firestore';
 import { 
   analyzeNews, NewsArticle, AnalysisResult, 
-  getStockIntelligence, StockIntelligence, aggregateMarketSentiment, MarketSentiment as SentimentData
+  getStockIntelligence, StockIntelligence, aggregateMarketSentiment, MarketSentiment as SentimentData,
+  chatWithAI, ChatMessage
 } from './services/geminiService';
 import axios from 'axios';
 
@@ -273,6 +274,126 @@ const MarketOverview = () => {
           <p className="text-sm font-bold text-white">1.2B</p>
         </div>
       </div>
+    </div>
+  );
+};
+
+const ChatBot = ({ context }: { context: any }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [messages, setMessages] = useState<{ role: 'user' | 'model', text: string }[]>([
+    { role: 'model', text: 'Hello! I am the Black Swan Intelligence Engine. How can I help you navigate the markets today?' }
+  ]);
+  const [input, setInput] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  const handleSend = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!input.trim() || isTyping) return;
+
+    const userMessage = input.trim();
+    setInput('');
+    setMessages(prev => [...prev, { role: 'user', text: userMessage }]);
+    setIsTyping(true);
+
+    try {
+      const history: ChatMessage[] = messages.map(m => ({
+        role: m.role,
+        parts: [{ text: m.text }]
+      }));
+
+      const response = await chatWithAI(history, userMessage, context);
+      setMessages(prev => [...prev, { role: 'model', text: response }]);
+    } catch (error) {
+      console.error("Chat error:", error);
+      setMessages(prev => [...prev, { role: 'model', text: "I encountered an error processing your request. Please try again." }]);
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  return (
+    <div className="fixed bottom-6 right-6 z-[100]">
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: 20 }}
+            className="bg-[#0a0a0a] border border-gray-800 rounded-3xl w-[350px] sm:w-[400px] h-[500px] shadow-2xl flex flex-col overflow-hidden mb-4"
+          >
+            <div className="p-4 border-b border-gray-800 bg-blue-600/10 flex justify-between items-center">
+              <div className="flex items-center gap-2">
+                <div className="bg-blue-600 p-1.5 rounded-lg">
+                  <Zap className="text-white w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Intelligence Engine</h3>
+                  <p className="text-[10px] text-blue-400 font-bold uppercase">AI Assistant</p>
+                </div>
+              </div>
+              <button onClick={() => setIsOpen(false)} className="text-gray-500 hover:text-white transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-hide">
+              {messages.map((msg, i) => (
+                <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`max-w-[85%] p-3 rounded-2xl text-xs leading-relaxed ${
+                    msg.role === 'user' 
+                      ? 'bg-blue-600 text-white rounded-tr-none' 
+                      : 'bg-white/5 text-gray-300 border border-white/5 rounded-tl-none'
+                  }`}>
+                    {msg.text}
+                  </div>
+                </div>
+              ))}
+              {isTyping && (
+                <div className="flex justify-start">
+                  <div className="bg-white/5 text-gray-300 border border-white/5 p-3 rounded-2xl rounded-tl-none">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleSend} className="p-4 border-t border-gray-800 bg-black/50">
+              <div className="relative">
+                <input
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="Ask about market trends..."
+                  className="w-full bg-[#111] border border-gray-800 rounded-full py-2.5 pl-4 pr-12 text-xs text-white focus:outline-none focus:border-blue-500 transition-all"
+                />
+                <button
+                  type="submit"
+                  disabled={!input.trim() || isTyping}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 bg-blue-600 rounded-full text-white disabled:opacity-50 transition-all"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className={`p-4 rounded-full shadow-2xl transition-all hover:scale-110 active:scale-95 flex items-center justify-center ${
+          isOpen ? 'bg-gray-800 text-white' : 'bg-blue-600 text-white'
+        }`}
+      >
+        {isOpen ? <X className="w-6 h-6" /> : <MessageSquare className="w-6 h-6" />}
+      </button>
     </div>
   );
 };
@@ -1074,6 +1195,8 @@ function AppContent({ onError }: { onError: (err: any) => void }) {
           </p>
         </div>
       </footer>
+
+      <ChatBot context={{ sentiment, alertsCount: alerts.length }} />
     </div>
   );
 }

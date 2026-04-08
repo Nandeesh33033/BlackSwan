@@ -311,3 +311,39 @@ export async function aggregateMarketSentiment(newsArticles: NewsArticle[]): Pro
 
   return JSON.parse(response.text);
 }
+
+export interface ChatMessage {
+  role: "user" | "model";
+  parts: { text: string }[];
+}
+
+export async function chatWithAI(history: ChatMessage[], message: string, context?: any): Promise<string> {
+  const historyText = history.map(h => `${h.role === 'user' ? 'User' : 'AI'}: ${h.parts[0].text}`).join('\n');
+
+  const prompt = `
+    You are the "Black Swan Intelligence Engine" chatbot. 
+    Your purpose is to help users understand market movements, stock intelligence, and financial risks.
+    
+    Current App Context:
+    ${JSON.stringify(context || {})}
+    
+    Guidelines:
+    1. Be professional, analytical, and concise.
+    2. Use financial terminology correctly.
+    3. If asked about a specific stock, encourage the user to use the search bar for a "Deep Intelligence Report".
+    4. Provide actionable insights but always include a disclaimer that this is not financial advice.
+    5. Suggest 3 follow-up questions at the end of your response in a clear format.
+
+    Chat History:
+    ${historyText}
+
+    User Message: ${message}
+  `;
+
+  const response = await ai.models.generateContent({
+    model: "gemini-3-flash-preview",
+    contents: prompt
+  });
+
+  return response.text;
+}
