@@ -1,0 +1,148 @@
+{
+  "entities": {
+    "NewsArticle": {
+      "title": "News Article",
+      "description": "Raw news article ingested from sources",
+      "type": "object",
+      "properties": {
+        "headline": { "type": "string" },
+        "source": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "clean_text": { "type": "string" },
+        "url": { "type": "string" }
+      },
+      "required": ["headline", "source", "timestamp", "clean_text"]
+    },
+    "MarketEvent": {
+      "title": "Market Event",
+      "description": "Detected financial event from news",
+      "type": "object",
+      "properties": {
+        "articleId": { "type": "string" },
+        "event_type": { "type": "string", "enum": ["Geopolitical", "Economic", "Corporate", "Policy", "Supply Chain", "Fraud"] },
+        "sector": { "type": "string" },
+        "entities": { "type": "array", "items": { "type": "string" } },
+        "severity": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["event_type", "severity"]
+    },
+    "CredibilityReport": {
+      "title": "Credibility Report",
+      "description": "Fake news detection result",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "credibility_score": { "type": "number" },
+        "credibility_label": { "type": "string", "enum": ["Verified", "Uncertain", "Likely Fake"] },
+        "reason": { "type": "string" }
+      },
+      "required": ["credibility_score", "credibility_label"]
+    },
+    "ImpactPrediction": {
+      "title": "Impact Prediction",
+      "description": "Predicted stock market impact",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "direction": { "type": "string", "enum": ["UP", "DOWN", "NEUTRAL"] },
+        "impact_range": { "type": "string" },
+        "time_horizon": { "type": "string" },
+        "confidence": { "type": "number" },
+        "causal_chain": { "type": "string" },
+        "scenarios": {
+          "type": "object",
+          "properties": {
+            "best_case": { "type": "string" },
+            "worst_case": { "type": "string" },
+            "likely_case": { "type": "string" }
+          }
+        }
+      },
+      "required": ["direction", "confidence"]
+    },
+    "Alert": {
+      "title": "Alert",
+      "description": "Final alert delivered to users",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "alert_type": { "type": "string", "enum": ["ALERT", "WARNING", "IGNORE"] },
+        "message": { "type": "string" },
+        "affected_stocks": { "type": "array", "items": { "type": "string" } },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["alert_type", "message"]
+    },
+    "PortfolioItem": {
+      "title": "Portfolio Item",
+      "description": "A stock in a user's portfolio",
+      "type": "object",
+      "properties": {
+        "symbol": { "type": "string" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["symbol", "addedAt"]
+    },
+    "MarketSentiment": {
+      "title": "Market Sentiment",
+      "description": "Aggregated global market sentiment",
+      "type": "object",
+      "properties": {
+        "sentiment": { "type": "string", "enum": ["Bullish", "Bearish", "Neutral"] },
+        "score": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "top_trends": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["sentiment", "score", "timestamp"]
+    },
+    "VideoInsight": {
+      "title": "Video Insight",
+      "description": "AI-generated video script and summary for events",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "script": { "type": "string" },
+        "key_visuals": { "type": "array", "items": { "type": "string" } },
+        "summary": { "type": "string" },
+        "duration_seconds": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["script", "summary", "duration_seconds"]
+    }
+  },
+  "firestore": {
+    "/news": {
+      "schema": "NewsArticle",
+      "description": "Collection of ingested news articles"
+    },
+    "/events": {
+      "schema": "MarketEvent",
+      "description": "Collection of detected market events"
+    },
+    "/credibility": {
+      "schema": "CredibilityReport",
+      "description": "Collection of credibility assessments"
+    },
+    "/predictions": {
+      "schema": "ImpactPrediction",
+      "description": "Collection of impact predictions"
+    },
+    "/alerts": {
+      "schema": "Alert",
+      "description": "Collection of generated alerts"
+    },
+    "/users/{userId}/portfolio": {
+      "schema": "PortfolioItem",
+      "description": "User's stock portfolio"
+    },
+    "/sentiment": {
+      "schema": "MarketSentiment",
+      "description": "Global market sentiment snapshots"
+    },
+    "/video_insights": {
+      "schema": "VideoInsight",
+      "description": "Collection of AI-generated video insights"
+    }
+  }
+}

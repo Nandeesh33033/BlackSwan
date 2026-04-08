@@ -1,0 +1,251 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: news
+// Document ID: auto-generated
+// Fields:
+//   - headline: string (required)
+//   - source: string (required)
+//   - timestamp: string (required, ISO 8601)
+//   - clean_text: string (required)
+//   - url: string (optional)
+//
+// Collection: events
+// Document ID: auto-generated
+// Fields:
+//   - articleId: string (required)
+//   - event_type: string (required, enum: Geopolitical, Economic, Corporate, Policy, Supply Chain, Fraud)
+//   - sector: string (required)
+//   - entities: list (required, strings)
+//   - severity: number (required, 1-10)
+//   - timestamp: string (required, ISO 8601)
+//
+// Collection: credibility
+// Document ID: auto-generated
+// Fields:
+//   - eventId: string (required)
+//   - credibility_score: number (required, 0-100)
+//   - credibility_label: string (required, enum: Verified, Uncertain, Likely Fake)
+//   - reason: string (required)
+//
+// Collection: predictions
+// Document ID: auto-generated
+// Fields:
+//   - eventId: string (required)
+//   - direction: string (required, enum: UP, DOWN, NEUTRAL)
+//   - impact_range: string (required)
+//   - time_horizon: string (required)
+//   - confidence: number (required, 0-100)
+//   - causal_chain: string (required)
+//   - scenarios: map (required)
+//     - best_case: string
+//     - worst_case: string
+//     - likely_case: string
+//
+// Collection: alerts
+// Document ID: auto-generated
+// Fields:
+//   - eventId: string (required)
+//   - alert_type: string (required, enum: ALERT, WARNING, IGNORE)
+//   - message: string (required)
+//   - affected_stocks: list (required, strings)
+//   - timestamp: string (required, ISO 8601)
+//
+// Collection: video_insights
+// Document ID: auto-generated
+// Fields:
+//   - eventId: string (required)
+//   - script: string (required)
+//   - key_visuals: list (required, strings)
+//   - summary: string (required)
+//   - duration_seconds: number (required)
+//   - timestamp: string (required, ISO 8601)
+//
+// Collection: users
+// Document ID: uid
+// Fields:
+//   - email: string (required)
+//   - role: string (required, 'admin' or 'user')
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (request.auth.token.email == "nandeesh.as.2005@gmail.com" ||
+         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'));
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidNews(data) {
+      return hasRequiredFields(['headline', 'source', 'timestamp', 'clean_text']) &&
+             data.headline is string && data.headline.size() < 500 &&
+             data.source is string && data.source.size() < 100 &&
+             isValidDateString(data.timestamp) &&
+             data.clean_text is string && data.clean_text.size() < 10000;
+    }
+
+    function isValidEvent(data) {
+      return hasRequiredFields(['event_type', 'sector', 'entities', 'severity', 'timestamp']) &&
+             data.event_type in ['Geopolitical', 'Economic', 'Corporate', 'Policy', 'Supply Chain', 'Fraud'] &&
+             data.sector is string &&
+             data.entities is list &&
+             data.severity is number && data.severity >= 1 && data.severity <= 10 &&
+             isValidDateString(data.timestamp);
+    }
+
+    function isValidCredibility(data) {
+      return hasRequiredFields(['credibility_score', 'credibility_label', 'reason']) &&
+             data.credibility_score is number && data.credibility_score >= 0 && data.credibility_score <= 100 &&
+             data.credibility_label in ['Verified', 'Uncertain', 'Likely Fake'] &&
+             data.reason is string && data.reason.size() < 1000;
+    }
+
+    function isValidPrediction(data) {
+      return hasRequiredFields(['direction', 'impact_range', 'time_horizon', 'confidence', 'causal_chain', 'scenarios']) &&
+             data.direction in ['UP', 'DOWN', 'NEUTRAL'] &&
+             data.confidence is number && data.confidence >= 0 && data.confidence <= 100 &&
+             data.scenarios is map &&
+             data.scenarios.keys().hasAll(['best_case', 'worst_case', 'likely_case']);
+    }
+
+    function isValidAlert(data) {
+      return hasRequiredFields(['alert_type', 'message', 'affected_stocks', 'timestamp', 'eventId']) &&
+             data.alert_type in ['ALERT', 'WARNING', 'IGNORE'] &&
+             data.message is string &&
+             data.eventId is string &&
+             data.affected_stocks is list &&
+             isValidDateString(data.timestamp);
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(['email', 'role']) &&
+             isValidEmail(data.email) &&
+             data.role in ['admin', 'user'];
+    }
+
+    function isValidPortfolioItem(data) {
+      return hasRequiredFields(['symbol', 'addedAt']) &&
+             data.symbol is string && data.symbol.size() > 0 && data.symbol.size() < 10 &&
+             isValidDateString(data.addedAt);
+    }
+
+    function isValidSentiment(data) {
+      return hasRequiredFields(['sentiment', 'score', 'timestamp']) &&
+             data.sentiment in ['Bullish', 'Bearish', 'Neutral'] &&
+             data.score is number &&
+             isValidDateString(data.timestamp);
+    }
+
+    function isValidVideoInsight(data) {
+      return hasRequiredFields(['script', 'summary', 'duration_seconds', 'timestamp', 'key_visuals', 'eventId']) &&
+             data.script is string &&
+             data.summary is string &&
+             data.duration_seconds is number &&
+             data.key_visuals is list &&
+             data.eventId is string &&
+             isValidDateString(data.timestamp);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /news/{newsId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() && isValidNews(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /events/{eventId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() && isValidEvent(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /credibility/{credId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() && isValidCredibility(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /predictions/{predId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() && isValidPrediction(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /alerts/{alertId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() && isValidAlert(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /sentiment/{sentId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() && isValidSentiment(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /video_insights/{vidId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() && isValidVideoInsight(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
+                    ((isOwner(userId) && request.resource.data.role == 'user') || isAdmin());
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && 
+                    ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
+      allow delete: if isAdmin();
+
+      match /portfolio/{itemId} {
+        allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
+        allow create, update: if isAuthenticated() && isOwner(userId) && isValidPortfolioItem(request.resource.data);
+        allow delete: if isAuthenticated() && isOwner(userId);
+      }
+    }
+
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

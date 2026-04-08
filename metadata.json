@@ -1,0 +1,5 @@
+{
+  "name": "Black Swan",
+  "description": "A senior-level AI system for real-time global news processing, market-moving event detection, and stock impact prediction.",
+  "requestFramePermissions": []
+}
